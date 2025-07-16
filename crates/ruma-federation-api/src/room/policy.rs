@@ -30,7 +30,7 @@ pub mod v1 {
     }
 
     impl Response {
-        /// Creates a new `Response` with the given server name, timestamp, and event.
+        /// Creates a new `Response` with the given recommendation.
         pub fn new(recommendation: String) -> Self {
             Self { recommendation }
         }
