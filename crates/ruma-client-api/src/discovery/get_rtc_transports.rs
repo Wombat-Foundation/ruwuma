@@ -42,7 +42,7 @@ impl Request {
 
 impl Response {
 	/// Creates a new `Response` with the given RTC foci.
-	pub fn new(rtc_foci: Vec<RtcFocusInfo>) -> Self {
-		Self { rtc_foci }
+	pub fn new(rtc_transports: Vec<RtcFocusInfo>) -> Self {
+		Self { rtc_transports }
 	}
 }
