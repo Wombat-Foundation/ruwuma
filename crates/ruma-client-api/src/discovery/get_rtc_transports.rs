@@ -30,7 +30,7 @@ pub struct Request {}
 pub struct Response {
 	/// A list of the available MatrixRTC foci, ordered by priority.
 	#[serde(default, skip_serializing_if = "Vec::is_empty")]
-	pub rtc_foci: Vec<RtcFocusInfo>,
+	pub rtc_transports: Vec<RtcFocusInfo>,
 }
 
 impl Request {
