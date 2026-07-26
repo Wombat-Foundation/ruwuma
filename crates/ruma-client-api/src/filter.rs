@@ -101,6 +101,31 @@ pub struct RoomEventFilter {
     /// [`sync_events`]: crate::sync::sync_events
     #[serde(default, skip_serializing_if = "ruma_common::serde::is_default")]
     pub unread_thread_notifications: bool,
+
+    /// A list of relation types (`m.relates_to` `rel_type`) to include.
+    ///
+    /// If this list is absent then events are not filtered by relation type. An event with no
+    /// relation is excluded if this list is present and non-empty.
+    ///
+    /// [MSC3874](https://github.com/matrix-org/matrix-spec-proposals/pull/3874) (unstable).
+    #[serde(
+        rename = "org.matrix.msc3874.rel_types",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub rel_types: Option<Vec<String>>,
+
+    /// A list of relation types (`m.relates_to` `rel_type`) to exclude.
+    ///
+    /// If this list is absent then no relation types are excluded. A matching relation type is
+    /// excluded even if it is listed in the `rel_types` filter.
+    ///
+    /// [MSC3874](https://github.com/matrix-org/matrix-spec-proposals/pull/3874) (unstable).
+    #[serde(
+        default,
+        rename = "org.matrix.msc3874.not_rel_types",
+        skip_serializing_if = "<[_]>::is_empty"
+    )]
+    pub not_rel_types: Vec<String>,
 }
 
 impl RoomEventFilter {
@@ -140,6 +165,8 @@ impl RoomEventFilter {
             && self.url_filter.is_none()
             && self.lazy_load_options.is_disabled()
             && !self.unread_thread_notifications
+            && self.rel_types.is_none()
+            && self.not_rel_types.is_empty()
     }
 }
 
