@@ -11,7 +11,6 @@ pub mod v1 {
         api::{request, response, Metadata},
         metadata, OwnedUserId,
     };
-    use serde::{Deserialize, Serialize};
 
     const METADATA: Metadata = metadata! {
         method: PUT,
