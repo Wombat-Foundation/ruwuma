@@ -1,5 +1,6 @@
 //! Endpoints to get general information about events
 
+pub mod event_relationships;
 pub mod get_event;
 pub mod get_event_by_timestamp;
 pub mod get_missing_events;
