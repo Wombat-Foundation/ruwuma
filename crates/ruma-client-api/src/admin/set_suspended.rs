@@ -28,6 +28,7 @@ pub mod v1 {
         #[ruma_api(path)]
         pub user_id: OwnedUserId,
 
+        /// Whether the user should be suspended.
         pub suspended: bool,
     }
 
