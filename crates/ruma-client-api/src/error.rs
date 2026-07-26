@@ -233,7 +233,9 @@ pub enum ErrorKind {
     /// M_INVITE_BLOCKED
     InviteBlocked,
 
+    /// M_SENDER_IGNORED
     SenderIgnored {
+        /// The user who was ignored, if known.
         sender: Option<OwnedUserId>
     },
 

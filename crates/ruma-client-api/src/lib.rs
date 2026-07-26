@@ -55,6 +55,7 @@ pub mod typing;
 pub mod uiaa;
 pub mod user_directory;
 pub mod voip;
+/// Endpoints for administrative user suspension.
 pub mod admin;
 
 use std::fmt;
