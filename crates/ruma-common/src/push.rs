@@ -485,14 +485,18 @@ impl ConditionalPushRule {
             return false;
         }
 
-        // The old mention rules are disabled when an m.mentions field is present.
-        //
-        // MSC4210 always disables the legacy rules.
+        // The old mention rules are disabled when an m.mentions field is present,
+        // and (per MSC4210) for any room version that has removed them -- see
+        // `room_version_supports_legacy_mentions`. Room versions through the
+        // last one this crate knows about (currently v12) still support them.
         #[allow(deprecated)]
         if (self.rule_id == PredefinedOverrideRuleId::RoomNotif.as_ref()
             || self.rule_id == PredefinedOverrideRuleId::ContainsDisplayName.as_ref()
             || self.rule_id == PredefinedContentRuleId::ContainsUserName.as_ref())
-            && (event.contains_mentions() || cfg!(feature = "unstable-msc4210"))
+            && (event.contains_mentions()
+                || !condition::room_version_supports_legacy_mentions(
+                    context.room_version.as_ref(),
+                ))
         {
             return false;
         }
@@ -618,10 +622,15 @@ impl PatternedPushRule {
         event: &FlattenedJson,
         context: &PushConditionRoomCtx,
     ) -> bool {
-        // The old mention rules are disabled when an m.mentions field is present.
+        // The old mention rules are disabled when an m.mentions field is present,
+        // and (per MSC4210) for any room version that has removed them -- see
+        // the matching comment in `ConditionalPushRule::applies`.
         #[allow(deprecated)]
         if self.rule_id == PredefinedContentRuleId::ContainsUserName.as_ref()
-            && event.contains_mentions()
+            && (event.contains_mentions()
+                || !condition::room_version_supports_legacy_mentions(
+                    context.room_version.as_ref(),
+                ))
         {
             return false;
         }
@@ -1427,11 +1436,11 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     fn default_ruleset_applies() {
         let set = Ruleset::server_default(user_id!("@jolly_jumper:server.name"));
 
         let context_one_to_one = &PushConditionRoomCtx {
+            room_version: None,
             room_id: owned_room_id!("!dm:server.name"),
             member_count: uint!(2),
             user_id: owned_user_id!("@jj:server.name"),
@@ -1442,6 +1451,7 @@ mod tests {
         };
 
         let context_public_room = &PushConditionRoomCtx {
+            room_version: None,
             room_id: owned_room_id!("!far_west:server.name"),
             member_count: uint!(100),
             user_id: owned_user_id!("@jj:server.name"),
@@ -1533,6 +1543,7 @@ mod tests {
     #[test]
     fn custom_ruleset_applies() {
         let context_one_to_one = &PushConditionRoomCtx {
+            room_version: None,
             room_id: owned_room_id!("!dm:server.name"),
             member_count: uint!(2),
             user_id: owned_user_id!("@jj:server.name"),
@@ -1667,12 +1678,12 @@ mod tests {
     }
 
     #[test]
-    #[ignore]
     #[allow(deprecated)]
     fn old_mentions_apply() {
         let set = Ruleset::server_default(user_id!("@jolly_jumper:server.name"));
 
         let context = &PushConditionRoomCtx {
+            room_version: None,
             room_id: owned_room_id!("!far_west:server.name"),
             member_count: uint!(100),
             user_id: owned_user_id!("@jj:server.name"),
@@ -1783,6 +1794,7 @@ mod tests {
         let set = Ruleset::server_default(user_id!("@jolly_jumper:server.name"));
 
         let context = &PushConditionRoomCtx {
+            room_version: None,
             room_id: owned_room_id!("!far_west:server.name"),
             member_count: uint!(100),
             user_id: owned_user_id!("@jj:server.name"),
@@ -1836,6 +1848,7 @@ mod tests {
         let set = Ruleset::server_default(user_id!("@jolly_jumper:server.name"));
 
         let context = &PushConditionRoomCtx {
+            room_version: None,
             room_id: owned_room_id!("!far_west:server.name"),
             member_count: uint!(100),
             user_id: owned_user_id!("@jj:server.name"),

@@ -8,9 +8,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::Value as JsonValue;
 use wildmatch::WildMatch;
 
-use crate::{power_levels::NotificationPowerLevels, OwnedRoomId, OwnedUserId, UserId};
+use crate::{power_levels::NotificationPowerLevels, OwnedRoomId, OwnedUserId, RoomVersionId, UserId};
 #[cfg(feature = "unstable-msc3931")]
-use crate::{PrivOwnedStr, RoomVersionId};
+use crate::PrivOwnedStr;
 
 mod flattened_json;
 mod push_condition_serde;
@@ -246,9 +246,54 @@ pub struct PushConditionRoomCtx {
     /// If this is missing, push rules that require this will never match.
     pub power_levels: Option<PushConditionPowerLevelsCtx>,
 
+    /// The room's version, if known.
+    ///
+    /// Used to decide whether legacy (pre-`m.mentions`) mention rules --
+    /// `.m.rule.contains_user_name`, `.m.rule.contains_display_name`, and
+    /// `.m.rule.room_notif` -- still apply: they do for every currently
+    /// specified room version, and stop applying only for a room version
+    /// this crate doesn't recognize as one of them (see
+    /// `ConditionalPushRule::applies` and `PatternedPushRule::applies`).
+    /// `None` is treated the same as a recognized version, i.e. legacy
+    /// mentions still apply, since the room version is simply unknown here
+    /// rather than known to be a newer one.
+    pub room_version: Option<RoomVersionId>,
+
     /// The list of features this room's version or the room itself supports.
     #[cfg(feature = "unstable-msc3931")]
     pub supported_features: Vec<RoomVersionFeature>,
+}
+
+/// Whether `room_version` (if known) still supports the legacy, pre-`m.mentions`
+/// mention push rules: `.m.rule.contains_user_name`, `.m.rule.contains_display_name`,
+/// and `.m.rule.room_notif`.
+///
+/// True for every room version this crate has a named variant for (currently
+/// through V12) and for `None` -- an unknown version is treated the same as a
+/// recognized one rather than assumed to be a future version that has removed
+/// them. False only for a room version value this crate doesn't recognize,
+/// standing in for "a version newer than the last one this crate knows about"
+/// (per MSC4210, which removes these rules starting from a room version this
+/// crate doesn't have a named variant for yet).
+pub(super) fn room_version_supports_legacy_mentions(room_version: Option<&RoomVersionId>) -> bool {
+    match room_version {
+        | None => true,
+        | Some(
+            RoomVersionId::V1
+            | RoomVersionId::V2
+            | RoomVersionId::V3
+            | RoomVersionId::V4
+            | RoomVersionId::V5
+            | RoomVersionId::V6
+            | RoomVersionId::V7
+            | RoomVersionId::V8
+            | RoomVersionId::V9
+            | RoomVersionId::V10
+            | RoomVersionId::V11
+            | RoomVersionId::V12,
+        ) => true,
+        | Some(_) => false,
+    }
 }
 
 /// The room power levels context to be able to test the corresponding push conditions.
@@ -466,13 +511,57 @@ mod tests {
     };
 
     use super::{
-        FlattenedJson, PushCondition, PushConditionPowerLevelsCtx, PushConditionRoomCtx,
-        RoomMemberCountIs, StrExt,
+        room_version_supports_legacy_mentions, FlattenedJson, PushCondition,
+        PushConditionPowerLevelsCtx, PushConditionRoomCtx, RoomMemberCountIs, StrExt,
     };
     use crate::{
         owned_room_id, owned_user_id, power_levels::NotificationPowerLevels, serde::Raw,
-        OwnedUserId,
+        OwnedUserId, RoomVersionId,
     };
+
+    /// Every room version this crate has a named variant for (through v12)
+    /// must still support the legacy mention rules -- this pins the exact
+    /// bug that shipped once already (see the `unstable-msc4210` history):
+    /// a blanket compile-time disable that didn't distinguish "removed for
+    /// this specific room version" from "removed for every room version."
+    #[test]
+    fn legacy_mentions_supported_through_known_versions() {
+        for version in [
+            RoomVersionId::V1,
+            RoomVersionId::V2,
+            RoomVersionId::V3,
+            RoomVersionId::V4,
+            RoomVersionId::V5,
+            RoomVersionId::V6,
+            RoomVersionId::V7,
+            RoomVersionId::V8,
+            RoomVersionId::V9,
+            RoomVersionId::V10,
+            RoomVersionId::V11,
+            RoomVersionId::V12,
+        ] {
+            assert!(
+                room_version_supports_legacy_mentions(Some(&version)),
+                "legacy mentions must still work in room version {version}"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_mentions_unknown_version_defaults_to_supported() {
+        // `None` means "room version wasn't available to check," not "assume
+        // the newest/future behavior" -- it must fail open to the
+        // conservative, currently-correct-for-every-known-version answer.
+        assert!(room_version_supports_legacy_mentions(None));
+    }
+
+    #[test]
+    fn legacy_mentions_not_supported_for_unrecognized_version() {
+        // Stands in for a future room version (e.g. one that finalizes
+        // MSC4210) that this crate doesn't have a named variant for yet.
+        let future_version: RoomVersionId = "org.matrix.msc4210.1".parse().unwrap();
+        assert!(!room_version_supports_legacy_mentions(Some(&future_version)));
+    }
 
     #[test]
     fn serialize_event_match_condition() {
@@ -679,6 +768,7 @@ mod tests {
             user_id: owned_user_id!("@gorilla:server.name"),
             user_display_name: "Groovy Gorilla".into(),
             power_levels: Some(power_levels),
+            room_version: None,
             #[cfg(feature = "unstable-msc3931")]
             supported_features: Default::default(),
         }
@@ -798,6 +888,7 @@ mod tests {
             user_id: owned_user_id!("@gorilla:server.name"),
             user_display_name: "Groovy Gorilla".into(),
             power_levels: context_not_matching.power_levels.clone(),
+            room_version: None,
             supported_features: vec![super::RoomVersionFeature::ExtensibleEvents],
         };
 
