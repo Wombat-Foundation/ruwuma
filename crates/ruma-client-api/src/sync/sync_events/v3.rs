@@ -209,7 +209,14 @@ impl Rooms {
 pub struct LeftRoom {
     /// The timeline of messages and state changes in the room up to the point when the user
     /// left.
-    #[serde(default, skip_serializing_if = "Timeline::is_empty")]
+    ///
+    /// Note: there is deliberately no `skip_serializing_if = "Timeline::is_empty"` here. A
+    /// room that is present in the response (e.g. because it has state/account-data updates)
+    /// must always carry a `timeline` object with an `events` array (possibly empty); emitting
+    /// an entry without `timeline` breaks clients and test harnesses that rewrite the response
+    /// (e.g. matrix-org/complement-crypto's `withSpoofSender` corrupts the JSON to
+    /// `"timeline":{"events":}` when the key is missing, failing the request).
+    #[serde(default)]
     pub timeline: Timeline,
 
     /// The state updates for the room up to the start of the timeline.
@@ -264,7 +271,7 @@ pub struct JoinedRoom {
     pub unread_thread_notifications: BTreeMap<OwnedEventId, UnreadNotificationsCount>,
 
     /// The timeline of messages and state changes in the room.
-    #[serde(default, skip_serializing_if = "Timeline::is_empty")]
+    #[serde(default)]
     pub timeline: Timeline,
 
     /// Updates to the state, between the time indicated by the `since` parameter, and the
