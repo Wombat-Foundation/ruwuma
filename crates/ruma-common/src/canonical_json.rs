@@ -317,6 +317,7 @@ fn allowed_event_keys_for(version: &RoomVersionId) -> &'static [&'static str] {
             "signatures",
             "depth",
             "prev_events",
+            "prev_state_events",
             "auth_events",
             "origin_server_ts",
         ],
