@@ -95,6 +95,7 @@ pub struct RoomState {
     /// If the request had `omit_members` set to `true`, then any events that are returned in
     /// `state` may be omitted from `auth_chain`, whether or not membership events are omitted
     /// from `state`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub auth_chain: Vec<Box<RawJsonValue>>,
 
     /// The room state.
@@ -102,7 +103,12 @@ pub struct RoomState {
     /// If the request had `omit_members` set to `true`, events of type `m.room.member` may be
     /// omitted from the response to reduce the size of the response. If this is done,
     /// `members_omitted` must be set to `true`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub state: Vec<Box<RawJsonValue>>,
+
+    /// The entire state DAG (MSC4242 / room versions with state DAGs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state_dag: Option<Vec<Box<RawJsonValue>>>,
 
     /// The signed copy of the membership event sent to other servers by the
     /// resident server, including the resident server's signature.
@@ -136,6 +142,7 @@ impl RoomState {
             origin,
             auth_chain: Vec::new(),
             state: Vec::new(),
+            state_dag: None,
             event: None,
             members_omitted: false,
             servers_in_room: None,
@@ -151,6 +158,7 @@ impl RoomState {
         Self {
             auth_chain: Vec::new(),
             state: Vec::new(),
+            state_dag: None,
             event: None,
             members_omitted: false,
             servers_in_room: None,
