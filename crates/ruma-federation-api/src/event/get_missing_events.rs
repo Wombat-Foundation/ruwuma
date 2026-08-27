@@ -49,6 +49,11 @@ pub mod v1 {
 
         /// The event IDs to retrieve the previous events for.
         pub latest_events: Vec<OwnedEventId>,
+
+        /// Whether to walk the room's state DAG (`prev_state_events`) rather
+        /// than the room event DAG (`prev_events`), as defined by MSC4242.
+        #[serde(default, skip_serializing_if = "ruma_common::serde::is_default")]
+        pub state_dag: bool,
     }
 
     /// Response type for the `get_missing_events` endpoint.
@@ -72,6 +77,7 @@ pub mod v1 {
                 min_depth: UInt::default(),
                 earliest_events,
                 latest_events,
+                state_dag: false,
             }
         }
     }
