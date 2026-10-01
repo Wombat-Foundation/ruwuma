@@ -1,5 +1,7 @@
 //! Endpoints for event filters.
 
+use std::collections::BTreeMap;
+
 pub mod create_filter;
 pub mod get_filter;
 
@@ -311,6 +313,9 @@ impl Filter {
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
 #[cfg_attr(not(feature = "unstable-exhaustive-types"), non_exhaustive)]
 pub struct FilterDefinition {
+	/// Unstable extension fields, including MSC4429 profile filters.
+	#[serde(flatten)]
+	pub extensions: BTreeMap<String, serde_json::Value>,
     /// List of event fields to include.
     ///
     /// If this list is absent then all fields are included. The entries may include '.' characters
