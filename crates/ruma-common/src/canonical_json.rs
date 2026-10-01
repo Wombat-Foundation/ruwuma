@@ -306,6 +306,23 @@ fn allowed_event_keys_for(version: &RoomVersionId) -> &'static [&'static str] {
             "origin_server_ts",
             "membership",
         ],
+        _ if version.as_str() == "org.matrix.msc3389.10" => &[
+            "event_id",
+            "type",
+            "room_id",
+            "sender",
+            "state_key",
+            "content",
+            "hashes",
+            "signatures",
+            "depth",
+            "prev_events",
+            "prev_state",
+            "auth_events",
+            "origin",
+            "origin_server_ts",
+            "membership",
+        ],
         _ => &[
             "event_id",
             "type",
@@ -417,6 +434,12 @@ static ROOM_HISTORY_VISIBILITY_V1: AllowedKeys = AllowedKeys::some(&["history_vi
 /// Allowed keys in `m.room.redaction`'s content according to room version 11.
 static ROOM_REDACTION_V11: AllowedKeys = AllowedKeys::some(&["redacts"]);
 
+/// Allowed keys in `m.relates_to` according to room version 11 (MSC3389).
+static RELATES_TO_V11: AllowedKeys = AllowedKeys::some(&["rel_type", "event_id"]);
+/// Allowed keys for general events in room version 11 (MSC3389).
+static DEFAULT_V11: AllowedKeys =
+    AllowedKeys::some_nested(&[], &[("m.relates_to", &RELATES_TO_V11)]);
+
 fn allowed_content_keys_for(event_type: &str, version: &RoomVersionId) -> &'static AllowedKeys {
     match event_type {
         "m.room.member" => match version {
@@ -429,6 +452,7 @@ fn allowed_content_keys_for(event_type: &str, version: &RoomVersionId) -> &'stat
             | RoomVersionId::V7
             | RoomVersionId::V8 => &ROOM_MEMBER_V1,
             RoomVersionId::V9 | RoomVersionId::V10 => &ROOM_MEMBER_V9,
+            _ if version.as_str() == "org.matrix.msc3389.10" => &ROOM_MEMBER_V9,
             _ => &ROOM_MEMBER_V11,
         },
         "m.room.create" => match version {
@@ -442,6 +466,7 @@ fn allowed_content_keys_for(event_type: &str, version: &RoomVersionId) -> &'stat
             | RoomVersionId::V8
             | RoomVersionId::V9
             | RoomVersionId::V10 => &ROOM_CREATE_V1,
+            _ if version.as_str() == "org.matrix.msc3389.10" => &ROOM_CREATE_V1,
             _ => &AllowedKeys::All,
         },
         "m.room.join_rules" => match version {
@@ -465,6 +490,7 @@ fn allowed_content_keys_for(event_type: &str, version: &RoomVersionId) -> &'stat
             | RoomVersionId::V8
             | RoomVersionId::V9
             | RoomVersionId::V10 => &ROOM_POWER_LEVELS_V1,
+            _ if version.as_str() == "org.matrix.msc3389.10" => &ROOM_POWER_LEVELS_V1,
             _ => &ROOM_POWER_LEVELS_V11,
         },
         "m.room.aliases" => match version {
@@ -491,9 +517,22 @@ fn allowed_content_keys_for(event_type: &str, version: &RoomVersionId) -> &'stat
             | RoomVersionId::V8
             | RoomVersionId::V9
             | RoomVersionId::V10 => &AllowedKeys::None,
+            _ if version.as_str() == "org.matrix.msc3389.10" => &AllowedKeys::None,
             _ => &ROOM_REDACTION_V11,
         },
-        _ => &AllowedKeys::None,
+        _ => match version {
+            RoomVersionId::V1
+            | RoomVersionId::V2
+            | RoomVersionId::V3
+            | RoomVersionId::V4
+            | RoomVersionId::V5
+            | RoomVersionId::V6
+            | RoomVersionId::V7
+            | RoomVersionId::V8
+            | RoomVersionId::V9
+            | RoomVersionId::V10 => &AllowedKeys::None,
+            _ => &DEFAULT_V11,
+        },
     }
 }
 
@@ -764,5 +803,97 @@ mod tests {
                 "type": "m.room.create",
             })
         );
+    }
+
+    #[test]
+    fn redact_msc3389_relates_to() {
+        let original_event = json!({
+            "content": {
+                "m.relates_to": {
+                    "rel_type": "m.annotation",
+                    "event_id": "$parent:localhost",
+                    "key": "👍"
+                }
+            },
+            "event_id": "$reaction:localhost",
+            "origin_server_ts": 45,
+            "sender": "@example:localhost",
+            "room_id": "!room:localhost",
+            "type": "m.reaction",
+        });
+
+        // Test in V10: m.relates_to is completely removed
+        {
+            assert_matches!(
+                CanonicalJsonValue::try_from(original_event.clone()),
+                Ok(CanonicalJsonValue::Object(mut object))
+            );
+            redact_in_place(&mut object, &RoomVersionId::V10, None).unwrap();
+            let redacted_event = to_json_value(&object).unwrap();
+            assert_eq!(
+                redacted_event,
+                json!({
+                    "content": {},
+                    "event_id": "$reaction:localhost",
+                    "origin_server_ts": 45,
+                    "sender": "@example:localhost",
+                    "room_id": "!room:localhost",
+                    "type": "m.reaction",
+                })
+            );
+        }
+
+        // Test in V11: m.relates_to keeps rel_type and event_id, strips key
+        {
+            assert_matches!(
+                CanonicalJsonValue::try_from(original_event.clone()),
+                Ok(CanonicalJsonValue::Object(mut object))
+            );
+            redact_in_place(&mut object, &RoomVersionId::V11, None).unwrap();
+            let redacted_event = to_json_value(&object).unwrap();
+            assert_eq!(
+                redacted_event,
+                json!({
+                    "content": {
+                        "m.relates_to": {
+                            "event_id": "$parent:localhost",
+                            "rel_type": "m.annotation",
+                        }
+                    },
+                    "event_id": "$reaction:localhost",
+                    "origin_server_ts": 45,
+                    "sender": "@example:localhost",
+                    "room_id": "!room:localhost",
+                    "type": "m.reaction",
+                })
+            );
+        }
+
+        // Test in org.matrix.msc3389.10: m.relates_to keeps rel_type and event_id, strips key
+        {
+            let msc3389_ver = RoomVersionId::try_from("org.matrix.msc3389.10").unwrap();
+            assert_matches!(
+                CanonicalJsonValue::try_from(original_event),
+                Ok(CanonicalJsonValue::Object(mut object))
+            );
+            redact_in_place(&mut object, &msc3389_ver, None).unwrap();
+            let redacted_event = to_json_value(&object).unwrap();
+            assert_eq!(
+                redacted_event,
+                json!({
+                    "content": {
+                        "m.relates_to": {
+                            "event_id": "$parent:localhost",
+                            "rel_type": "m.annotation",
+                        }
+                    },
+                    "event_id": "$reaction:localhost",
+                    "origin_server_ts": 45,
+                    "sender": "@example:localhost",
+                    "room_id": "!room:localhost",
+                    "type": "m.reaction",
+                })
+            );
+        }
     }
 }
